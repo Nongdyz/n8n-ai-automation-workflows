@@ -1,0 +1,90 @@
+{
+  "name": "WhatsApp/Telegram AI Support Bot → FAQ + Human Escalation",
+  "nodes": [
+    {
+      "parameters": { "updates": ["message"], "additionalFields": {} },
+      "id": "a2000001-0001-4a01-9001-000000000001",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300],
+      "webhookId": "support-bot"
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Company FAQ and product knowledge base. Use to answer customer questions.",
+        "options": {}
+      },
+      "id": "a2000001-0002-4a01-9001-000000000002",
+      "name": "Knowledge Base (Vector Store)",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.1,
+      "position": [520, 460]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.message.text }}",
+        "options": {
+          "systemMessage": "You are a friendly customer-support agent. Answer ONLY from the knowledge base. If the answer is not found or the customer is angry/asks for a human, reply with exactly: ESCALATE. Keep replies under 60 words."
+        }
+      },
+      "id": "a2000001-0003-4a01-9001-000000000003",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [560, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "typeValidation": "strict" },
+          "conditions": [
+            { "leftValue": "={{ $json.output }}", "rightValue": "ESCALATE", "operator": { "type": "string", "operation": "contains" } }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a2000001-0004-4a01-9001-000000000004",
+      "name": "Needs human?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [860, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_SUPPORT_TEAM_CHAT_ID",
+        "text": "=:bell: Human needed — customer @{{ $('Telegram Trigger').item.json.message.from.username }} asked:\n\"{{ $('Telegram Trigger').item.json.message.text }}\"",
+        "additionalFields": {}
+      },
+      "id": "a2000001-0005-4a01-9001-000000000005",
+      "name": "Notify Support Team",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1140, 200]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {}
+      },
+      "id": "a2000001-0006-4a01-9001-000000000006",
+      "name": "Reply to Customer",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1140, 400]
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": { "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]] },
+    "Knowledge Base (Vector Store)": { "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "AI Agent": { "main": [[{ "node": "Needs human?", "type": "main", "index": 0 }]] },
+    "Needs human?": { "main": [[{ "node": "Notify Support Team", "type": "main", "index": 0 }], [{ "node": "Reply to Customer", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": { "templateCredsSetupCompleted": false },
+  "tags": [{ "name": "chatbot" }, { "name": "support" }, { "name": "ai" }]
+}
